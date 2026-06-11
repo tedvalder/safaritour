@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, orientation=landscape">
+    <title>Safari Animal Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        .text-shadow { text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000; }
+        .text-shadow-sm { text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+        .bouncing { animation: bounce 1s infinite alternate; }
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
+        @keyframes flash { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        .hidden { display: none !important; }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 4px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        #start-btn {
+            pointer-events: auto;
+            background: linear-gradient(to bottom, #ffcc00, #ff9900);
+            border: 6px solid #fff;
+            box-shadow: 0 10px 0 #cc7a00, 0 20px 25px rgba(0,0,0,0.5);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        #start-btn:active {
+            transform: translateY(10px);
+            box-shadow: 0 0 0 #cc7a00, 0 5px 10px rgba(0,0,0,0.5);
+        }
+
+        .action-btn {
+            pointer-events: auto;
+            background: linear-gradient(to bottom, #4ade80, #16a34a);
+            border: 6px solid #fff;
+            box-shadow: 0 8px 0 #15803d, 0 15px 20px rgba(0,0,0,0.4);
+            transition: all 0.1s;
+        }
+        .action-btn:active {
+            transform: translateY(8px);
+            box-shadow: 0 0 0 #15803d, 0 5px 10px rgba(0,0,0,0.4);
+        }
+        
+        .camera-btn {
+            background: linear-gradient(to bottom, #60a5fa, #2563eb);
+            box-shadow: 0 8px 0 #1d4ed8, 0 15px 20px rgba(0,0,0,0.4);
+        }
+        .camera-btn:active { box-shadow: 0 0 0 #1d4ed8, 0 5px 10px rgba(0,0,0,0.4); }
+
+        #horn-btn {
+            background: linear-gradient(to bottom, #ef4444, #b91c1c);
+            border: 8px solid #fff;
+            box-shadow: 0 12px 0 #7f1d1d, 0 20px 30px rgba(0,0,0,0.5);
+        }
+        #horn-btn:active {
+            transform: translateY(12px);
+            box-shadow: 0 0 0 #7f1d1d, 0 5px 10px rgba(0,0,0,0.5);
+        }
+
+        #orientation-warning {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 9999;
+            color: white; justify-content: center; align-items: center; text-align: center;
+        }
+        @media (orientation: portrait) {
+            #orientation-warning { display: flex; flex-direction: column; }
+        }
+
+        .polaroid {
+            background: white;
+            padding: 15px 15px 50px 15px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+            transform: rotate(-5deg) scale(0);
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .polaroid.show { transform: rotate(-2deg) scale(1); }
+
+    </style>
+</head>
+<body>
+
+    <div id="orientation-warning" class="p-8">
+        <div class="text-8xl mb-6">🔄</div>
+        <h1 class="text-4xl font-bold mb-4">Xoay ngang iPad nhé!</h1>
+        <p class="text-2xl text-gray-300">Bé hãy xoay ngang màn hình để chơi vui hơn nha.</p>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <!-- Start Screen -->
+        <div id="start-screen" class="flex flex-col items-center justify-center w-full h-full bg-black/50 backdrop-blur-md z-50">
+            <h1 class="text-7xl md:text-9xl text-yellow-400 font-bold mb-10 text-shadow bouncing tracking-wider">Safari Time!</h1>
+            
+            <div class="glass-panel rounded-3xl p-8 flex flex-col items-center mb-10 pointer-events-auto">
+                <h2 class="text-4xl text-white font-bold text-shadow mb-6">Chọn xe của Minnie:</h2>
+                <div id="vehicle-selector" class="flex gap-6 mb-2">
+                    <button class="veh-btn text-7xl p-6 bg-white/40 rounded-3xl border-8 border-yellow-400 scale-110 transition-all shadow-xl">🚙</button>
+                    <button class="veh-btn text-7xl p-6 bg-white/20 rounded-3xl border-8 border-transparent hover:bg-white/40 transition-all">🚕</button>
+                    <button class="veh-btn text-7xl p-6 bg-white/20 rounded-3xl border-8 border-transparent hover:bg-white/40 transition-all">🚜</button>
+                    <button class="veh-btn text-7xl p-6 bg-white/20 rounded-3xl border-8 border-transparent hover:bg-white/40 transition-all">🚒</button>
+                </div>
+            </div>
+
+            <button id="start-btn" class="px-12 py-6 text-5xl text-white font-bold rounded-full cursor-pointer">
+                Bắt Đầu Nào! 🌟
+            </button>
+        </div>
+
+        <!-- In-Game UI (iPad Landscape Optimized) -->
+        <div id="game-ui" class="hidden relative w-full h-full">
+            
+            <!-- Top Left: Biome -->
+            <div class="absolute top-8 left-8">
+                <div id="biome-text" class="text-5xl text-white font-bold text-shadow opacity-80 transition-opacity duration-1000">
+                    Savanna
+                </div>
+            </div>
+
+            <!-- Top Right: Collection -->
+            <div id="collection-btn" class="absolute top-8 right-8 glass-panel rounded-full px-6 py-3 text-4xl font-bold border-4 border-yellow-400 z-10 text-white cursor-pointer hover:bg-yellow-400/50 pointer-events-auto transition-transform active:scale-95 shadow-2xl flex items-center gap-3">
+                🐾 <span id="collection-count">0</span> / 12
+            </div>
+            
+            <!-- Center: Animal Interaction -->
+            <div id="animal-interaction" class="absolute top-1/4 left-1/2 transform -translate-x-1/2 hidden flex-col items-center w-full pointer-events-none">
+                <h2 id="animal-name" class="text-8xl text-yellow-300 font-bold text-shadow bouncing mb-6 tracking-widest uppercase">Lion</h2>
+                
+                <!-- Action Buttons Row -->
+                <div id="action-buttons" class="hidden flex-row gap-8 mt-48 pointer-events-auto">
+                    <button id="btn-feed" class="action-btn text-6xl flex flex-col items-center p-6 rounded-[2rem]">
+                        <span>🍎</span><span class="text-2xl text-white font-bold mt-2 text-shadow-sm">Cho ăn</span>
+                    </button>
+                    <button id="btn-pet" class="action-btn text-6xl flex flex-col items-center p-6 rounded-[2rem]">
+                        <span>✋</span><span class="text-2xl text-white font-bold mt-2 text-shadow-sm">Vuốt ve</span>
+                    </button>
+                    <button id="btn-hug" class="action-btn text-6xl flex flex-col items-center p-6 rounded-[2rem]">
+                        <span>🤗</span><span class="text-2xl text-white font-bold mt-2 text-shadow-sm">Ôm</span>
+                    </button>
+                    <button id="btn-camera" class="action-btn camera-btn text-6xl flex flex-col items-center p-6 rounded-[2rem]">
+                        <span>📸</span><span class="text-2xl text-white font-bold mt-2 text-shadow-sm">Chụp Ảnh AI</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bottom Right: Giant Horn -->
+            <button id="horn-btn" class="absolute bottom-10 right-10 px-12 py-8 text-5xl text-white font-bold rounded-full pointer-events-auto flex items-center gap-4">
+                <span class="text-6xl">📯</span> Bóp Còi
+            </button>
+            
+            <!-- Loading AI Photo Overlay -->
+            <div id="ai-loading" class="hidden absolute top-0 left-0 w-full h-full bg-black/80 flex-col justify-center items-center pointer-events-auto z-40">
+                <div class="text-8xl animate-spin mb-6">📸</div>
+                <h2 class="text-5xl text-white font-bold text-shadow bouncing">Đang chờ AI chụp ảnh thật đẹp...</h2>
+            </div>
+
+            <!-- AI Photo Result (Polaroid) -->
+            <div id="ai-result" class="hidden absolute top-0 left-0 w-full h-full bg-black/80 flex-col justify-center items-center pointer-events-auto z-50">
+                <div id="polaroid-frame" class="polaroid flex flex-col items-center">
+                    <img id="ai-image" src="" alt="AI Generated" class="w-[500px] h-[500px] object-cover bg-gray-200 border-4 border-gray-300 rounded-lg" />
+                    <h3 id="polaroid-text" class="text-5xl font-bold mt-6 text-gray-800" style="font-family: 'Comic Sans MS';">Lion</h3>
+                </div>
+                <button id="close-photo-btn" class="mt-12 px-10 py-4 text-3xl bg-green-500 text-white font-bold rounded-full border-4 border-white shadow-xl active:scale-95 transition-all">
+                    Tuyệt vời! Cất vào album 🎒
+                </button>
+            </div>
+        </div>
+
+        <!-- Sticker Book Screen -->
+        <div id="sticker-book" class="hidden flex-col items-center justify-start w-full h-full bg-black/90 backdrop-blur-xl z-50 p-10 overflow-y-auto pointer-events-auto">
+            <div class="flex justify-between items-center w-full max-w-6xl mb-12 mt-8">
+                <h2 class="text-6xl text-yellow-400 font-bold text-shadow tracking-wide">Bộ Sưu Tập Của Minnie 🎒</h2>
+                <button id="close-stickers-btn" class="px-8 py-4 text-3xl text-white font-bold bg-red-500 rounded-full cursor-pointer border-4 border-white shadow-lg active:scale-95 transition-all">
+                    ✖ Đóng
+                </button>
+            </div>
+            <div id="sticker-grid" class="grid grid-cols-4 md:grid-cols-6 gap-6 w-full max-w-6xl pb-20">
+                <!-- Stickers injected via JS -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- API CONFIGURATION ---
+        const apiKey = ""; // Được hệ thống cung cấp ở runtime
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI Elements
+        const startScreen = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const gameUi = document.getElementById('game-ui');
+        const biomeText = document.getElementById('biome-text');
+        const animalInteraction = document.getElementById('animal-interaction');
+        const animalNameText = document.getElementById('animal-name');
+        const actionButtons = document.getElementById('action-buttons');
+        const btnFeed = document.getElementById('btn-feed');
+        const btnPet = document.getElementById('btn-pet');
+        const btnHug = document.getElementById('btn-hug');
+        const btnCamera = document.getElementById('btn-camera');
+        const hornBtn = document.getElementById('horn-btn');
+        const vehicleBtns = document.querySelectorAll('.veh-btn');
+        const collectionCountText = document.getElementById('collection-count');
+        const collectionBtn = document.getElementById('collection-btn');
+        const stickerBook = document.getElementById('sticker-book');
+        const stickerGrid = document.getElementById('sticker-grid');
+        const closeStickersBtn = document.getElementById('close-stickers-btn');
+        
+        const aiLoading = document.getElementById('ai-loading');
+        const aiResult = document.getElementById('ai-result');
+        const aiImage = document.getElementById('ai-image');
+        const polaroidFrame = document.getElementById('polaroid-frame');
+        const polaroidText = document.getElementById('polaroid-text');
+        const closePhotoBtn = document.getElementById('close-photo-btn');
+
+        // Game Configuration
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+        
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        // --- GAME DATA ---
+        const biomes = [
+            { id: 'savanna', name: 'Đồng Cỏ', color: '#DEB887', roadColor: '#A0522D', treeColor: '#8B4513', leafColor: '#556B2F' },
+            { id: 'jungle', name: 'Rừng Rậm', color: '#2E8B57', roadColor: '#556B2F', treeColor: '#3E2723', leafColor: '#006400' },
+            { id: 'water', name: 'Hồ Nước', color: '#66CDAA', roadColor: '#4682B4', treeColor: '#2F4F4F', leafColor: '#20B2AA' },
+            { id: 'night', name: 'Rừng Đêm', color: '#0f172a', roadColor: '#1e293b', treeColor: '#020617', leafColor: '#1e1b4b' }
+        ];
+
+        const animals = [
+            { emoji: '🦁', name: 'Lion', sound: 'Roar!', speech: 'Hello Minnie! I am a Lion. Lye un.', biomeIdx: 0, viName: 'Sư Tử' },
+            { emoji: '🦓', name: 'Zebra', sound: 'Neigh!', speech: 'Hi Minnie! I am a Zebra. Zee brah.', biomeIdx: 0, viName: 'Ngựa Vằn' },
+            { emoji: '🦒', name: 'Giraffe', sound: 'Munch munch!', speech: 'Hello Minnie! I am a Giraffe. Jerr aff.', biomeIdx: 0, viName: 'Hươu Cao Cổ' },
+            { emoji: '🐒', name: 'Monkey', sound: 'Ooh ooh aah aah!', speech: 'Hi Minnie! I am a Monkey. Mun key.', biomeIdx: 1, viName: 'Khỉ' },
+            { emoji: '🐅', name: 'Tiger', sound: 'Grrr!', speech: 'Greetings Minnie! I am a Tiger. Tie gur.', biomeIdx: 1, viName: 'Hổ' },
+            { emoji: '🦜', name: 'Parrot', sound: 'Squawk!', speech: 'Squawk Minnie! I am a Parrot. Pear ut.', biomeIdx: 1, viName: 'Vẹt' },
+            { emoji: '🐘', name: 'Elephant', sound: 'Toot!', speech: 'Hello Minnie! I am an Elephant. El eh fant.', biomeIdx: 2, viName: 'Voi' },
+            { emoji: '🦛', name: 'Hippo', sound: 'Snort!', speech: 'Hi Minnie! I am a Hippo. Hip po.', biomeIdx: 2, viName: 'Hà Mã' },
+            { emoji: '🐊', name: 'Crocodile', sound: 'Snap!', speech: 'Snap snap! I am a Crocodile, Minnie! Croc oh dial.', biomeIdx: 2, viName: 'Cá Sấu' },
+            { emoji: '🦉', name: 'Owl', sound: 'Hoot hoot!', speech: 'Hoot Minnie! I am an Owl. Ow ull.', biomeIdx: 3, viName: 'Cú Mèo' },
+            { emoji: '🦇', name: 'Bat', sound: 'Squeak!', speech: 'Squeak! I am a Bat, Minnie. Baa at.', biomeIdx: 3, viName: 'Dơi' },
+            { emoji: '🐺', name: 'Wolf', sound: 'Awooo!', speech: 'Awooo! I am a Wolf, Minnie. Wool fff.', biomeIdx: 3, viName: 'Sói' }
+        ];
+
+        // --- STATE & VARIABLES ---
+        const STATES = { START: 0, DRIVING: 1, DECELERATING: 2, MEETING: 3, WAITING: 4, ACCELERATING: 5, CAMERA: 6 };
+        let currentState = STATES.START;
+        let globalDistance = 0;
+        let speed = 0;
+        const maxSpeed = 18;
+        const roadWidth = Math.min(width * 0.4, 400);
+        
+        let currentBiomeIndex = 0, nextBiomeIndex = 0, biomeTransitionProgress = 0;
+        let animalEncounterIndex = 0, currentAnimal = null;
+        let animalX = 0, animalY = height / 2 - 80, animalScale = 0, animalHop = 0, animalRotation = 0;
+        let jeepZ = 0, jeepVelocityZ = 0, selectedJeepEmoji = '🚙';
+
+        let sceneryElements = [], particles = [], clouds = [];
+        let collectedAnimals = new Set(JSON.parse(localStorage.getItem('safariStickers_v2')) || []);
+        let aiPhotos = JSON.parse(localStorage.getItem('safariAIPhotos')) || {};
+        
+        collectionCountText.innerText = collectedAnimals.size;
+        for(let i=0; i<6; i++) { clouds.push({ x: Math.random() * width, y: Math.random() * height, speed: 0.2 + Math.random() * 0.5, size: 60 + Math.random() * 100 }); }
+
+        // --- GEMINI AI AUDIO (TTS) ---
+        // Helper: Convert PCM16 Base64 to ArrayBuffer and play via Web Audio API
+        function playBase64PCM(base64, sampleRate = 24000) {
+            const binaryString = window.atob(base64);
+            const bytes = new Uint8Array(binaryString.length);
+            for (let i = 0; i < binaryString.length; i++) { bytes[i] = binaryString.charCodeAt(i); }
+            
+            const float32Data = new Float32Array(bytes.length / 2);
+            const dataView = new DataView(bytes.buffer);
+            for (let i = 0; i < float32Data.length; i++) { float32Data[i] = dataView.getInt16(i * 2, true) / 32768.0; }
+            
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const buffer = audioCtx.createBuffer(1, float32Data.length, sampleRate);
+            buffer.getChannelData(0).set(float32Data);
+            
+            const source = audioCtx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(audioCtx.destination);
+            source.start();
+        }
+
+        async function speak(text) {
+            if (!apiKey) {
+                // Fallback to browser TTS if no key is present in environment
+                const synth = window.speechSynthesis;
+                if (synth.speaking) synth.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 0.85; utterance.pitch = 1.6;
+                synth.speak(utterance);
+                return;
+            }
+
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: `Say enthusiastically in a high-pitched, playful young boy's voice: ${text}` }] }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } }
+                    },
+                    model: "gemini-2.5-flash-preview-tts"
+                };
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`, {
+                    method: 'POST', body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.candidates && data.candidates[0].content.parts[0].inlineData) {
+                    playBase64PCM(data.candidates[0].content.parts[0].inlineData.data);
+                }
+            } catch (e) {
+                console.error("TTS Failed", e);
+            }
+        }
+
+        // --- GEMINI AI IMAGE GENERATION (Nano Banana Fallback -> Imagen 4) ---
+        async function generateAIPicture(animal) {
+            if (!apiKey) {
+                // Mock result if no API key
+                return new Promise(res => setTimeout(() => res(`https://via.placeholder.com/500x500.png?text=${animal.name}`), 1000));
+            }
+            try {
+                const prompt = `A highly detailed, incredibly cute, beautiful 2D vector art game icon of a friendly ${animal.name} smiling. Colorful, flat shading, soft lighting, vibrant colors, solid white background, high quality, kid friendly style.`;
+                const payload = { instances: { prompt: prompt }, parameters: { sampleCount: 1 } };
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`, {
+                    method: 'POST', body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.predictions && data.predictions[0]) {
+                    return `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+                }
+            } catch (e) {
+                console.error("Image Gen Failed", e);
+                return null;
+            }
+        }
+
+        // --- STICKER BOOK LOGIC ---
+        function openStickerBook() {
+            stickerGrid.innerHTML = '';
+            animals.forEach(animal => {
+                const isCollected = collectedAnimals.has(animal.name);
+                const hasPhoto = aiPhotos[animal.name];
+                
+                const card = document.createElement('div');
+                card.className = `glass-panel flex flex-col items-center justify-center p-6 rounded-[2rem] transition-transform ${isCollected ? 'cursor-pointer hover:scale-105' : 'sticker-locked'}`;
+                
+                const iconContainer = document.createElement('div');
+                iconContainer.className = 'w-32 h-32 rounded-xl mb-4 flex items-center justify-center overflow-hidden bg-white/30 border-4 border-white/50';
+                
+                if (hasPhoto) {
+                    const img = document.createElement('img');
+                    img.src = hasPhoto;
+                    img.className = "w-full h-full object-cover";
+                    iconContainer.appendChild(img);
+                } else {
+                    const icon = document.createElement('div');
+                    icon.className = 'text-7xl pointer-events-none';
+                    icon.innerText = isCollected ? animal.emoji : '❓';
+                    iconContainer.appendChild(icon);
+                }
+                
+                const nameLabel = document.createElement('div');
+                nameLabel.className = 'text-white font-bold text-2xl text-shadow text-center pointer-events-none';
+                nameLabel.innerText = isCollected ? animal.viName : '???';
+                
+                card.appendChild(iconContainer);
+                card.appendChild(nameLabel);
+                
+                if (isCollected) {
+                    card.onclick = () => { speak(animal.name + ". " + animal.speech.split(".").pop()); };
+                }
+                
+                stickerGrid.appendChild(card);
+            });
+            
+            stickerBook.classList.remove('hidden');
+            stickerBook.classList.add('flex');
+            if(currentState !== STATES.START) currentState = STATES.START; 
+        }
+
+        function closeStickerBook() {
+            stickerBook.classList.add('hidden');
+            stickerBook.classList.remove('flex');
+            if(!gameUi.classList.contains('hidden')) currentState = STATES.DRIVING; 
+        }
+
+        // --- SCENERY GENERATION ---
+        function spawnScenery(yPos) {
+            const side = Math.random() > 0.5 ? 1 : -1;
+            const xBase = (width / 2) + (side * (roadWidth / 2 + 50 + Math.random() * 150));
+            sceneryElements.push({
+                x: xBase, y: yPos, size: 60 + Math.random() * 80,
+                type: Math.random() > 0.3 ? 'tree' : 'bush',
+                biomeIdx: nextBiomeIndex
+            });
+        }
+        for(let i=0; i<20; i++) spawnScenery(Math.random() * height);
+
+        // --- HELPER: COLOR LERP ---
+        function hexToRgb(hex) {
+            var result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? { r: parseInt(result[1], 16), g: parseInt(result[2], 16), b: parseInt(result[3], 16) } : null;
+        }
+        function lerpColor(c1, c2, t) {
+            const rgb1 = hexToRgb(c1); const rgb2 = hexToRgb(c2);
+            return `rgb(${Math.round(rgb1.r + (rgb2.r - rgb1.r) * t)},${Math.round(rgb1.g + (rgb2.g - rgb1.g) * t)},${Math.round(rgb1.b + (rgb2.b - rgb1.b) * t)})`;
+        }
+
+        // --- MAIN LOOP ---
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            const deltaTime = timestamp - lastTime;
+            lastTime = timestamp;
+            update(deltaTime);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update(dt) {
+            if (currentState === STATES.START || currentState === STATES.CAMERA) return;
+
+            if (currentState === STATES.DRIVING) speed = maxSpeed;
+            else if (currentState === STATES.DECELERATING) {
+                speed *= 0.95; 
+                if (speed < 0.5) {
+                    speed = 0; currentState = STATES.MEETING;
+                    animalX = width + 150; animalScale = 0.5; animalHop = 0;
+                }
+            }
+            else if (currentState === STATES.MEETING) {
+                animalX += (width/2 - animalX) * 0.1;
+                animalScale += (2 - animalScale) * 0.1; // iPad animals bigger
+                if (Math.abs(animalX - width/2) < 5) {
+                    currentState = STATES.WAITING;
+                    animalInteraction.classList.remove('hidden'); animalInteraction.classList.add('flex');
+                    actionButtons.classList.remove('hidden'); actionButtons.classList.add('flex');
+                    hornBtn.classList.add('hidden'); 
+                    animalNameText.innerText = currentAnimal.name;
+                    speak(currentAnimal.speech);
+                    
+                    if (!collectedAnimals.has(currentAnimal.name)) {
+                        collectedAnimals.add(currentAnimal.name);
+                        collectionCountText.innerText = collectedAnimals.size;
+                        localStorage.setItem('safariStickers_v2', JSON.stringify([...collectedAnimals]));
+                        for(let i=0; i<80; i++) {
+                            particles.push({
+                                x: Math.random() * width, y: -Math.random() * height,
+                                vx: (Math.random() - 0.5) * 10, vy: 3 + Math.random() * 10,
+                                type: 'confetti', color: `hsl(${Math.random() * 360}, 100%, 50%)`,
+                                life: 2 + Math.random() * 3, size: 15 + Math.random() * 15
+                            });
+                        }
+                    }
+                }
+            }
+            else if (currentState === STATES.WAITING) { animalHop = Math.sin(Date.now() / 150) * 25; }
+            else if (currentState === STATES.ACCELERATING) {
+                animalX -= 20; speed += 0.8;
+                if (speed >= maxSpeed) { speed = maxSpeed; currentState = STATES.DRIVING; hornBtn.classList.remove('hidden'); }
+            }
+
+            if (currentBiomeIndex !== nextBiomeIndex) {
+                biomeTransitionProgress += 0.005;
+                if (biomeTransitionProgress >= 1) {
+                    currentBiomeIndex = nextBiomeIndex; biomeTransitionProgress = 0;
+                    biomeText.innerText = biomes[currentBiomeIndex].name; biomeText.style.opacity = 1;
+                    setTimeout(() => { if(currentState === STATES.DRIVING) biomeText.style.opacity = 0; }, 3000);
+                }
+            }
+
+            globalDistance += speed;
+            for (let i = sceneryElements.length - 1; i >= 0; i--) {
+                sceneryElements[i].y += speed;
+                if (sceneryElements[i].y > height + 150) {
+                    sceneryElements.splice(i, 1); spawnScenery(-150);
+                }
+            }
+            clouds.forEach(cloud => {
+                cloud.x += cloud.speed;
+                if (cloud.x > width + 300) { cloud.x = -300; cloud.y = Math.random() * height; }
+            });
+
+            jeepZ += jeepVelocityZ; jeepVelocityZ -= 1;
+            if (jeepZ < 0) { jeepZ = 0; jeepVelocityZ = 0; }
+
+            if (currentState === STATES.DRIVING || currentState === STATES.ACCELERATING) {
+                if (biomes[currentBiomeIndex].id === 'jungle' && Math.random() > 0.3) {
+                    particles.push({ x: Math.random() * width, y: -10, vx: -1.5, vy: 15 + Math.random() * 8, type: 'rain', life: 1 });
+                } else if (speed > 5 && Math.random() > 0.3) {
+                    particles.push({ x: width/2 + (Math.random() - 0.5) * 60, y: height * 0.8 + 60, vx: (Math.random() - 0.5) * 3, vy: speed * 0.5, size: 15 + Math.random() * 15, life: 1, type: 'dust' });
+                }
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i]; p.x += p.vx; p.y += p.vy;
+                if (p.type === 'dust') { p.size += 0.8; p.life -= 0.04; } 
+                else if (p.type === 'rain') { if (p.y > height) p.life = 0; } 
+                else if (p.type === 'confetti') { p.vy += 0.1; p.x += Math.sin(Date.now() / 150 + p.life) * 3; p.life -= 0.01; } 
+                else if (p.type === 'emoji') { p.vy += 0.3; p.life -= 0.02; }
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            const cb = biomes[currentBiomeIndex], nb = biomes[nextBiomeIndex];
+            ctx.fillStyle = lerpColor(cb.color, nb.color, biomeTransitionProgress);
+            ctx.fillRect(0, 0, width, height);
+
+            if (cb.id === 'night' || nb.id === 'night') {
+                const op = cb.id === 'night' ? 1 : biomeTransitionProgress;
+                ctx.fillStyle = `rgba(255, 255, 255, ${op * 0.8})`;
+                for (let i = 0; i < 30; i++) {
+                    ctx.beginPath();
+                    ctx.arc((Math.sin(i * 123) * 0.5 + 0.5) * width, (Math.cos(i * 321) * 0.5 + 0.5) * height, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            ctx.fillStyle = (cb.id === 'night') ? 'rgba(100, 100, 150, 0.2)' : 'rgba(255, 255, 255, 0.3)';
+            clouds.forEach(c => {
+                ctx.beginPath(); ctx.arc(c.x, c.y, c.size, 0, Math.PI * 2);
+                ctx.arc(c.x + c.size * 0.5, c.y - c.size * 0.3, c.size * 0.8, 0, Math.PI * 2);
+                ctx.arc(c.x + c.size, c.y, c.size * 0.9, 0, Math.PI * 2); ctx.fill();
+            });
+
+            ctx.fillStyle = lerpColor(cb.roadColor, nb.roadColor, biomeTransitionProgress);
+            ctx.fillRect(width / 2 - roadWidth / 2, 0, roadWidth, height);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 15;
+            ctx.setLineDash([60, 60]); ctx.lineDashOffset = -globalDistance;
+            ctx.beginPath(); ctx.moveTo(width / 2, 0); ctx.lineTo(width / 2, height); ctx.stroke(); ctx.setLineDash([]);
+
+            sceneryElements.forEach(item => {
+                const b = biomes[item.biomeIdx];
+                if (item.type === 'tree') {
+                    ctx.fillStyle = b.treeColor; ctx.fillRect(item.x - item.size/8, item.y, item.size/4, item.size);
+                    ctx.fillStyle = b.leafColor; ctx.beginPath(); ctx.arc(item.x, item.y - item.size/4, item.size/1.3, 0, Math.PI*2); ctx.fill();
+                } else {
+                    ctx.fillStyle = b.leafColor; ctx.beginPath(); ctx.arc(item.x, item.y, item.size/1.5, 0, Math.PI*2);
+                    ctx.arc(item.x - item.size/2, item.y + item.size/3, item.size/2, 0, Math.PI*2);
+                    ctx.arc(item.x + item.size/2, item.y + item.size/3, item.size/2, 0, Math.PI*2); ctx.fill();
+                }
+            });
+
+            const jeepY = height * 0.8; const jeepX = width / 2;
+            const wobble = (speed > 0) ? Math.sin(Date.now() / 60) * 3 : 0;
+            
+            particles.forEach(p => {
+                if (p.type === 'dust') { ctx.fillStyle = `rgba(180, 150, 100, ${p.life * 0.4})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); } 
+                else if (p.type === 'confetti') { ctx.globalAlpha = Math.min(1, p.life); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); ctx.globalAlpha = 1; } 
+                else if (p.type === 'emoji') { ctx.globalAlpha = Math.min(1, p.life); ctx.font = `${p.size}px Arial`; ctx.fillText(p.emoji, p.x, p.y); ctx.globalAlpha = 1; }
+            });
+
+            ctx.font = "120px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.save(); ctx.translate(jeepX, jeepY + wobble - jeepZ);
+            ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(0, 50 + jeepZ, 70 - jeepZ*0.2, 30 - jeepZ*0.1, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillText(selectedJeepEmoji, 0, 0); ctx.restore();
+
+            particles.forEach(p => {
+                if (p.type === 'rain') { ctx.strokeStyle = 'rgba(150, 200, 255, 0.4)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 4, p.y - p.vy * 4); ctx.stroke(); }
+            });
+
+            if (currentState >= STATES.DECELERATING && currentAnimal) {
+                ctx.save(); ctx.translate(animalX, animalY + animalHop); ctx.scale(animalScale, animalScale);
+                ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(0, 80, 80, 30, 0, 0, Math.PI*2); ctx.fill();
+                ctx.rotate(animalRotation); ctx.font = "150px Arial"; ctx.fillText(currentAnimal.emoji, 0, 0); ctx.restore();
+            }
+        }
+
+        // --- INTERACTIONS ---
+        vehicleBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                vehicleBtns.forEach(b => { b.classList.remove('border-yellow-400', 'scale-110'); b.classList.add('border-transparent'); });
+                btn.classList.add('border-yellow-400', 'scale-110'); btn.classList.remove('border-transparent');
+                selectedJeepEmoji = btn.innerText;
+            });
+        });
+
+        startBtn.addEventListener('click', () => {
+            speak("Wow! Let's go on a safari, Minnie!");
+            startScreen.classList.add('hidden'); gameUi.classList.remove('hidden');
+            biomeText.style.opacity = 1; setTimeout(() => { biomeText.style.opacity = 0; }, 3000);
+            currentState = STATES.DRIVING;
+        });
+
+        collectionBtn.addEventListener('click', (e) => { e.stopPropagation(); openStickerBook(); });
+        closeStickersBtn.addEventListener('click', (e) => { e.stopPropagation(); closeStickerBook(); });
+
+        hornBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (currentState === STATES.DRIVING) {
+                speak("Beep beep!"); jeepVelocityZ = 15;
+                currentState = STATES.DECELERATING;
+                currentAnimal = animals[animalEncounterIndex % animals.length];
+                animalEncounterIndex++;
+                if (currentAnimal.biomeIdx !== currentBiomeIndex) nextBiomeIndex = currentAnimal.biomeIdx;
+            }
+        });
+
+        function doAnimalAction(actionType) {
+            actionButtons.classList.add('hidden'); actionButtons.classList.remove('flex');
+            let actionSpeech = "", emojiIcon = "";
+            
+            if (actionType === 'feed') { actionSpeech = "Yummy! Thank you Minnie!"; emojiIcon = '🍎'; animalScale = 2.5; } 
+            else if (actionType === 'pet') { actionSpeech = "Awww, I love it!"; emojiIcon = '❤️'; animalHop = -80; } 
+            else if (actionType === 'hug') { actionSpeech = "Hug for Minnie!"; emojiIcon = '⭐'; animalRotation = 0.5; }
+            
+            speak(actionSpeech);
+            for(let i=0; i<12; i++) {
+                particles.push({ x: animalX + (Math.random() - 0.5)*100, y: animalY + (Math.random() - 0.5)*100, vx: (Math.random() - 0.5)*8, vy: -6 - Math.random()*8, type: 'emoji', emoji: emojiIcon, life: 1.5, size: 50 + Math.random()*30 });
+            }
+
+            setTimeout(() => {
+                animalScale = 2.0; animalRotation = 0; speak("Bye bye!");
+                animalInteraction.classList.add('hidden'); animalInteraction.classList.remove('flex');
+                currentState = STATES.ACCELERATING;
+            }, 3000);
+        }
+
+        // AI CAMERA FEATURE
+        btnCamera.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            actionButtons.classList.add('hidden'); actionButtons.classList.remove('flex');
+            currentState = STATES.CAMERA; // Pause game for photo
+            speak("Say cheese! Chụp ảnh nào!");
+            
+            aiLoading.classList.remove('hidden'); aiLoading.classList.add('flex');
+            
+            // Call AI Generation
+            const imgBase64 = await generateAIPicture(currentAnimal);
+            
+            aiLoading.classList.add('hidden'); aiLoading.classList.remove('flex');
+            aiResult.classList.remove('hidden'); aiResult.classList.add('flex');
+            
+            if (imgBase64) {
+                aiImage.src = imgBase64;
+                aiPhotos[currentAnimal.name] = imgBase64;
+                localStorage.setItem('safariAIPhotos', JSON.stringify(aiPhotos));
+            } else {
+                aiImage.src = `https://via.placeholder.com/500x500.png?text=${currentAnimal.name}`;
+            }
+            
+            polaroidText.innerText = currentAnimal.name;
+            setTimeout(() => polaroidFrame.classList.add('show'), 100);
+        });
+
+        closePhotoBtn.addEventListener('click', () => {
+            polaroidFrame.classList.remove('show');
+            setTimeout(() => {
+                aiResult.classList.add('hidden'); aiResult.classList.remove('flex');
+                speak("Bye bye!");
+                animalInteraction.classList.add('hidden'); animalInteraction.classList.remove('flex');
+                currentState = STATES.ACCELERATING;
+            }, 300);
+        });
+
+        btnFeed.addEventListener('click', (e) => { e.stopPropagation(); doAnimalAction('feed'); });
+        btnPet.addEventListener('click', (e) => { e.stopPropagation(); doAnimalAction('pet'); });
+        btnHug.addEventListener('click', (e) => { e.stopPropagation(); doAnimalAction('hug'); });
+
+        window.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('#sticker-book') || e.target.closest('#collection-btn') || e.target.closest('#horn-btn') || e.target.closest('#action-buttons') || e.target.closest('#vehicle-selector') || e.target.closest('#ai-result')) return;
+            if (currentState === STATES.DRIVING || currentState === STATES.ACCELERATING) {
+                if (jeepZ === 0) jeepVelocityZ = 16;
+            }
+        });
+
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
